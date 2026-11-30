@@ -422,13 +422,13 @@ function foot(){var el=document.getElementById('foot');if(!el)return;var cli=nCl
 function render(){arquivarVencidos();gravaMetaDia();
  var L=listas(),nCh=L.novos.length+L.ret.length,nCrm=db.contatos.filter(ativoCRM).length;
  var nOc=db.contatos.filter(function(c){return outroCanal(c)&&['Sem interesse','Arquivado','Cliente'].indexOf(c.situacao)<0}).length;
- var tabs=[['hoje','Hoje','home',''],['chamar','A chamar','send',nCh],['crm','CRM','users',nCrm],['canais','Outros canais','chat',nOc],['numeros','Números','chart',''],['config','Ajustes','gear','']];
+ var tabs=[['hoje','Hoje','home',''],['chamar','A chamar','send',nCh],['crm','CRM','users',nCrm],['nichos','Nichos','box',''],['canais','Outros canais','chat',nOc],['numeros','Números','chart',''],['config','Ajustes','gear','']];
  document.getElementById('nav').innerHTML=tabs.map(function(t){var on=st.view===t[0]||(st.view==='ficha'&&t[0]===(noCRM(cur()||{})?'crm':'chamar'));return '<button class="'+(on?'on':'')+'" onclick="go(\''+t[0]+'\')">'+ic(t[2])+t[1]+(t[3]?'<span class="nb">'+t[3]+'</span>':'')+'</button>'}).join('');
  var h='';
  if(pend&&!fh)h+='<div class="warn">O arquivo de dados "'+esc(pend.name)+'" precisa ser reconectado para continuar salvando nele.<button class="btn sm" onclick="reconectar()">Reconectar</button></div>';
  else if(!persist&&!fh)h+='<div class="warn">Nesta pré-visualização os dados não ficam salvos ao fechar. No arquivo aberto no seu navegador, eles ficam.</div>';
  else if(!fh&&db.contatos.length&&(!db.cfg.backup||db.cfg.backup<mais(-7)))h+='<div class="warn">Os dados estão só neste navegador. Conecte um arquivo de dados nos Ajustes ou faça um backup.<button class="btn sm sec" onclick="exportar()">Exportar backup</button></div>';
- h+=({hoje:vHoje,chamar:vChamar,crm:vCRM,canais:vCanais,ficha:vFicha,numeros:vNumeros,config:vConfig}[st.view])();
+ h+=({hoje:vHoje,chamar:vChamar,crm:vCRM,nichos:vNichos,canais:vCanais,ficha:vFicha,numeros:vNumeros,config:vConfig}[st.view])();
  document.getElementById('app').innerHTML=h;foot();auto();
  if(st.view==='crm')renderLista();
 }
@@ -506,6 +506,18 @@ function inp(l,f,c,ph){return '<label>'+l+'<input value="'+esc(c[f]==null?'':c[f
 function txa(l,f,c,ph){return '<label>'+l+'<textarea rows="3" placeholder="'+esc(ph||'')+'" onchange="upd(\''+f+'\',this.value)">'+esc(c[f]||'')+'</textarea></label>'}
 function seg(l,f,c,arr){return '<label style="margin:0">'+l+'</label><div class="seg">'+arr.map(function(o){return '<button class="'+(c[f]===o?'on':'')+'" onclick="pick(\''+f+'\',\''+o+'\')">'+esc(o||'A definir')+'</button>'}).join('')+'</div>'}
 function fact(l,v){return '<div class="fact'+(v?'':' vazio')+'"><small>'+l+'</small>'+(v?esc(v):'A preencher')+'</div>'}
+function vNichos(){var g={};db.contatos.forEach(function(c){var k=(c.area||'').trim()||'Sem nicho';(g[k]=g[k]||[]).push(c)});
+ var ks=Object.keys(g).sort(function(x,y){return g[y].length-g[x].length});
+ var h='<h2>Contatos por <span class="dim">nicho</span></h2><div class="lead">Cada nicho separado, com os números e a lista de contatos. Para mudar o nicho de um contato, edite o campo Área de atuação na ficha.</div>';
+ if(!ks.length)return h+'<div class="card muted">Nenhum contato ainda.</div>';
+ var a=(st.ni&&g[st.ni])?st.ni:ks[0];
+ h+='<div class="seg">'+ks.map(function(k){return '<button class="'+(a===k?'on':'')+'" onclick="st.ni=\''+esc(k).replace(/'/g,"\\'")+'\';render()">'+esc(k)+' ('+g[k].length+')</button>'}).join('')+'</div>';
+ var l=g[a].slice().sort(function(x,y){return(x.proxData||'9')<(y.proxData||'9')?-1:1});
+ function n(f){return l.filter(f).length}
+ var nums=[['Contatos',l.length],['Mensagens enviadas',n(function(c){return c.tent>0})],['Responderam',n(noCRM)],['Reuniões',n(function(c){return['Reunião marcada','Reunião feita','Cliente'].indexOf(c.situacao)>=0})],['Sem interesse',n(function(c){return c.situacao==='Sem interesse'})],['Clientes',n(function(c){return c.situacao==='Cliente'})]];
+ h+='<div class="card"><div class="tblwrap"><table><tr>'+nums.map(function(x){return '<th>'+x[0]+'</th>'}).join('')+'</tr><tr>'+nums.map(function(x){return '<td><b>'+x[1]+'</b></td>'}).join('')+'</tr></table></div></div>';
+ h+='<div class="card oc">'+l.map(pr).join('')+'</div>';
+ return h}
 function vCanais(){var a=st.cn||'E-mail',fim=['Sem interesse','Arquivado','Cliente'];
  var l=db.contatos.filter(function(c){return canalDe(c)===a&&fim.indexOf(c.situacao)<0}).sort(function(x,y){return(x.proxData||'9')<(y.proxData||'9')?-1:1});
  var ne=db.contatos.filter(function(c){return canalDe(c)==='E-mail'&&fim.indexOf(c.situacao)<0}).length,ni=db.contatos.filter(function(c){return canalDe(c)==='Instagram'&&fim.indexOf(c.situacao)<0}).length;
