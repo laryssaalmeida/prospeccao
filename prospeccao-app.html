@@ -273,16 +273,18 @@ var KEY='prospeccao_mp_v3',mem=null,persist=true;
 var fsOK=typeof window.showSaveFilePicker==='function',fh=null,pend=null,lastSeen=0,wt=null,fsMsg='';
 function norm(){db.contatos=db.contatos||[];db.cfg=db.cfg||{};var c=db.cfg;
  if(c.meta===undefined)c.meta=5;if(c.fechados===undefined)c.fechados=1;if(c.limite===undefined)c.limite=15;if(c.extras===undefined)c.extras=2;if(c.intervalo===undefined)c.intervalo=3;if(c.metaMsg===undefined)c.metaMsg=0;if(c.metaLig===undefined)c.metaLig=15;
+ if(!c.numTel)c.numTel={'Miguel':'(54) 9 9150-9549','Larissa':'(54) 9 9954-8197','Chip 1':'','Chip 2':''};if(!c.numLim)c.numLim={'Miguel':15,'Larissa':15,'Chip 1':10,'Chip 2':10};
+ if(!c.numMig){db.contatos.forEach(function(k){if(!k.numero)k.numero=/marize/i.test(k.nome||'')?'Larissa':'Miguel'});c.numMig=true}
  db.contatos.forEach(function(k){if(!Array.isArray(k.fu))k.fu=[];if(!Array.isArray(k.sinais))k.sinais=[];if(k.tent==null)k.tent=0;if(SIT.indexOf(k.situacao)<0)k.situacao=k.situacao==='Sem resposta'?'Aguardando resposta':'A contatar'})}
 function load(){try{var v=localStorage.getItem(KEY);if(v)return JSON.parse(v)}catch(e){persist=false}return mem}
-function saveLocal(){mem=db;try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){persist=false}}
+function saveLocal(){var d=dbReal();mem=d;try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){persist=false}}
 function save(){saveLocal();if(fh){clearTimeout(wt);wt=setTimeout(gravar,400)}}
 try{localStorage.setItem(KEY+'_t','1');localStorage.removeItem(KEY+'_t')}catch(e){persist=false}
 var db=load()||{contatos:[],cfg:{}};norm();
 function idb(){return new Promise(function(res,rej){var r=indexedDB.open('prospeccao_mp',1);r.onupgradeneeded=function(){r.result.createObjectStore('k')};r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error)}})}
 async function idbSet(v){try{var d=await idb();d.transaction('k','readwrite').objectStore('k').put(v,'fh3')}catch(e){}}
 async function idbGet(){try{var d=await idb();return await new Promise(function(res){var q=d.transaction('k').objectStore('k').get('fh3');q.onsuccess=function(){res(q.result)};q.onerror=function(){res(null)}})}catch(e){return null}}
-async function gravar(){if(!fh)return;try{var w=await fh.createWritable();await w.write(JSON.stringify(db,null,2));await w.close();var f=await fh.getFile();lastSeen=f.lastModified;fsMsg='';db.cfg.backup=hoje();saveLocal()}catch(e){fsMsg='Não consegui gravar no arquivo. Reconecte nos Ajustes.'}foot()}
+async function gravar(){if(!fh)return;try{var w=await fh.createWritable();await w.write(JSON.stringify(dbReal(),null,2));await w.close();var f=await fh.getFile();lastSeen=f.lastModified;fsMsg='';db.cfg.backup=hoje();saveLocal()}catch(e){fsMsg='Não consegui gravar no arquivo. Reconecte nos Ajustes.'}foot()}
 async function lerArq(force){if(!fh)return;try{var f=await fh.getFile();if(!force&&f.lastModified<=lastSeen)return;var t=await f.text();lastSeen=f.lastModified;if(!t.trim())return;var d=JSON.parse(t);if(d&&Array.isArray(d.contatos)){db=d;norm();saveLocal();render()}}catch(e){fsMsg='Não consegui ler o arquivo de dados.';foot()}}
 function erroFs(e){if(e&&e.name==='AbortError')return;fsMsg='Não foi possível usar o arquivo neste navegador. Abra o app no Chrome ou no Edge do computador.';render()}
 var TIPOARQ=[{description:'Dados da prospecção',accept:{'application/json':['.json']}}];
@@ -294,7 +296,20 @@ if(fsOK&&typeof indexedDB!=='undefined'){idbGet().then(function(h){if(h&&!fh){pe
 if(window.addEventListener)window.addEventListener('focus',function(){lerArq(false)});
 
 /* ---------- utilidades ---------- */
-var st={view:'hoje',id:null,modo:'funil',f:{q:'',area:'',cidade:''},del:false,imp:false,edit:null,impMsg:'',drag:null,rs:null,arq:false,em:null,agMes:false,agRef:null};
+var st={view:'hoje',id:null,modo:'funil',f:{q:'',area:'',cidade:''},del:false,imp:false,edit:null,impMsg:'',drag:null,rs:null,arq:false,em:null,agMes:false,agRef:null,num:'Todos'};
+/* números de WhatsApp (canais por nicho) */
+var NUMK=['Miguel','Larissa','Chip 1','Chip 2'],NUMNOME={'Miguel':'Atendimento geral','Larissa':'Saúde e estética','Chip 1':'Profissionais liberais e serviços','Chip 2':'Comércio, turismo e gastronomia'},_real=null;
+try{var _sn=localStorage.getItem('prospeccao_num');if(_sn)st.num=_sn}catch(e){}
+function dbReal(){return _real?Object.assign({},db,{contatos:_real}):db}
+function sugNum(c){var a=((c.area||'')+' '+(c.nome||'')).toLowerCase();if(/est[eé]tic|massot|sa[uú]de|odont|dentist|psic|fisio|nutri|m[eé]dic|cl[ií]nica|spa|drenag/.test(a))return 'Larissa';if(/advog|advoc|contab|arquit|engenh|consult|corretor|fot[oó]graf|social media/.test(a))return 'Chip 1';if(/restaur|gastron|pizz|caf[eé]|bar\b|boteco|loja|flor|decor|festa|hosped|pousad|cabana|chal[eé]|vin[ií]c|turis|pet/.test(a))return 'Chip 2';return 'Miguel'}
+function numDe(c){return c.numero||sugNum(c)}
+function limAtual(){if(st.num==='Todos')return Number(db.cfg.limite)||15;return Number((db.cfg.numLim||{})[st.num])||(st.num.indexOf('Chip')===0?10:15)}
+function setNum(k){st.num=k;try{localStorage.setItem('prospeccao_num',k)}catch(e){}render()}
+function comFiltro(fn){if(st.num==='Todos'||_real)return fn();_real=db.contatos;db.contatos=_real.filter(function(c){return numDe(c)===st.num});try{return fn()}finally{db.contatos=_real;_real=null}}
+function barraNum(){var fim=['Sem interesse','Arquivado'],tel=(db.cfg.numTel||{});
+ var b=['Todos'].concat(NUMK).map(function(k){var n=(_real||db.contatos).filter(function(c){return fim.indexOf(c.situacao)<0&&(k==='Todos'||numDe(c)===k)}).length;return '<button class="'+(st.num===k?'on':'')+'" onclick="setNum(\''+k+'\')">'+esc(k)+' <span class="muted">('+n+')</span></button>'}).join('');
+ var info=st.num==='Todos'?'Todos os números juntos':esc(NUMNOME[st.num])+' · '+(tel[st.num]?esc(tel[st.num]):'número a definir nos Ajustes')+' · limite '+limAtual()+' por dia';
+ return '<div class="card numbar"><label style="margin:0">Número de WhatsApp</label><div class="seg" style="margin-bottom:6px">'+b+'</div><div class="muted" style="font-size:12.5px">'+info+'</div></div>'}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function pad(n){return n<10?'0'+n:''+n}
 function iso(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
@@ -360,7 +375,7 @@ function registrar(){var c=cur(),d=val('rd')||hoje(),t=val('rt').trim(),s=st.rs|
 function apagarReg(i){var c=cur();c.fu.splice(i,1);save();render()}
 function soltar(s){var c=byId(st.drag);st.drag=null;if(!c||c.situacao===s)return;var g=sugestao(s,hoje());c.fu.push({data:hoje(),texto:'Movido para "'+nomeSit(s)+'"',situacao:s});c.situacao=s;c.proxAcao=g.acao;c.proxData=g.data;save();render()}
 function apagar(){if(!st.del){st.del=true;render();return}db.contatos=db.contatos.filter(function(c){return c.id!==st.id});save();go('chamar',null)}
-function criar(){var c=novo();db.contatos.push(c);save();st.edit=true;go('ficha',c.id);st.edit=true;render()}
+function criar(){var c=novo();if(st.num!=='Todos')c.numero=st.num;db.contatos.push(c);save();st.edit=true;go('ficha',c.id);st.edit=true;render()}
 function exemplo(){var c=novo({nome:'Exemplo Festas (fictício)',area:'Decoração de festas',cidade:'Bento Gonçalves',instagram:'@exemplofestas',whatsapp:'(54) 90000-0000',sinais:[true,true,true,true,false,false,false],msg1:'Tudo bem? Aqui é a Larissa, da equipe do Miguel Piccin. (mensagem de exemplo)',msg2:'E é justamente nisso que a gente tá trabalhando... (segunda parte de exemplo)',ret1:'Tudo bem? Passando pra te explicar melhor a ideia... (retorno de exemplo)',ret2:'Tudo bem? Se agora não for o momento, pode me falar com tranquilidade. (encerramento de exemplo)',obs:'Contato de exemplo. Pode apagar.'});db.contatos.push(c);save();go('chamar')}
 function exportar(){var b=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='prospeccao-backup-'+hoje()+'.json';document.body.appendChild(a);a.click();document.body.removeChild(a);db.cfg.backup=hoje();save();render()}
 function copiar(txt,btn){function ok(){if(btn){var o=btn.innerHTML;btn.innerHTML=ic('check')+'Copiado';setTimeout(function(){btn.innerHTML=o},1500)}}
@@ -419,7 +434,8 @@ function listas(){var t=hoje();
 /* ---------- telas ---------- */
 function foot(){var el=document.getElementById('foot');if(!el)return;var cli=nCli(),meta=Number(db.cfg.meta)||1;
  el.innerHTML='Meta: '+cli+' de '+esc(db.cfg.meta)+' clientes<div class="mt"><i style="width:'+Math.min(100,Math.round(cli/meta*100))+'%"></i></div>'+esc(fsMsg?fsMsg:(fh?'Salvando em '+fh.name:'Dados neste navegador'))}
-function render(){arquivarVencidos();gravaMetaDia();
+function render(){arquivarVencidos();gravaMetaDia();comFiltro(render2)}
+function render2(){
  var L=listas(),nCh=L.novos.length+L.ret.length,nCrm=db.contatos.filter(ativoCRM).length;
  var nOc=db.contatos.filter(function(c){return outroCanal(c)&&['Sem interesse','Arquivado','Cliente'].indexOf(c.situacao)<0}).length;
  var tabs=[['hoje','Hoje','home',''],['chamar','A chamar','send',nCh],['crm','CRM','users',nCrm],['nichos','Nichos','box',''],['canais','Outros canais','chat',nOc],['numeros','Números','chart',''],['config','Ajustes','gear','']];
@@ -428,12 +444,13 @@ function render(){arquivarVencidos();gravaMetaDia();
  if(pend&&!fh)h+='<div class="warn">O arquivo de dados "'+esc(pend.name)+'" precisa ser reconectado para continuar salvando nele.<button class="btn sm" onclick="reconectar()">Reconectar</button></div>';
  else if(!persist&&!fh)h+='<div class="warn">Nesta pré-visualização os dados não ficam salvos ao fechar. No arquivo aberto no seu navegador, eles ficam.</div>';
  else if(!fh&&db.contatos.length&&(!db.cfg.backup||db.cfg.backup<mais(-7)))h+='<div class="warn">Os dados estão só neste navegador. Conecte um arquivo de dados nos Ajustes ou faça um backup.<button class="btn sm sec" onclick="exportar()">Exportar backup</button></div>';
+ if(st.view!=='config'&&st.view!=='ficha')h+=barraNum();
  h+=({hoje:vHoje,chamar:vChamar,crm:vCRM,nichos:vNichos,canais:vCanais,ficha:vFicha,numeros:vNumeros,config:vConfig}[st.view])();
  document.getElementById('app').innerHTML=h;foot();auto();
  if(st.view==='crm')renderLista();
 }
 function auto(){if(!document.querySelectorAll)return;var l=document.querySelectorAll('textarea.bub');for(var i=0;i<l.length;i++){l[i].style.height='auto';l[i].style.height=(l[i].scrollHeight+2)+'px'}}
-function pr(c){return '<div class="pr" onclick="go(\'ficha\',\''+c.id+'\')">'+av(c)+'<div class="pi"><b>'+esc(c.nome||'(sem nome)')+'</b><span>'+esc(c.area)+(c.cidade?' · '+esc(c.cidade):'')+(c.whatsapp?' · '+esc(c.whatsapp):'')+'</span></div><div class="pm">'+esc(c.proxAcao||'')+(c.proxData?'<br>'+brc(c.proxData):'')+'</div>'+selo(c)+tag(c.situacao)+'<span class="chev">'+ic('arrow')+'</span></div>'}
+function pr(c){return '<div class="pr" onclick="go(\'ficha\',\''+c.id+'\')">'+av(c)+'<div class="pi"><b>'+esc(c.nome||'(sem nome)')+'</b><span>'+esc(c.area)+(c.cidade?' · '+esc(c.cidade):'')+(c.whatsapp?' · '+esc(c.whatsapp):'')+(st.num==='Todos'?' · '+esc(numDe(c)):'')+'</span></div><div class="pm">'+esc(c.proxAcao||'')+(c.proxData?'<br>'+brc(c.proxData):'')+'</div>'+selo(c)+tag(c.situacao)+'<span class="chev">'+ic('arrow')+'</span></div>'}
 function prMini(c){var r=c.situacao==='Reunião marcada';return '<div class="um" onclick="go(\'ficha\',\''+c.id+'\')">'+av(c)+'<div class="ui"><b>'+esc(c.nome||'(sem nome)')+'</b><span>'+esc(c.proxAcao||'Retornar')+'</span></div><div class="ud'+(r?' r':'')+'">'+brc(c.proxData)+'</div></div>'}
 function vazio(){return '<div class="card empty"><div class="ttl">Vamos começar</div>Cole os contatos preparados à noite, crie um contato ou veja um exemplo.<div class="acts"><button class="btn" onclick="go(\'chamar\');st.imp=true;render()">Colar contatos</button><button class="btn sec" onclick="criar()">'+ic('plus')+'Novo contato</button><button class="btn sec" onclick="exemplo()">Ver um exemplo</button></div></div>'}
 
@@ -451,7 +468,7 @@ function grafLinha(){var t=hoje(),N=14,ys=[];for(var i=N-1;i>=0;i--){var d=soma(
 function grafBarras(){var mx=1,v=CRM.map(function(s){var n=db.contatos.filter(function(c){return c.situacao===s}).length;if(n>mx)mx=n;return n});
  var nomes=['Resp.','Retorno','Reunião','Feita','Cliente','Futuro','Não'];
  return '<div class="bars">'+v.map(function(n,i){return '<div class="b" title="'+esc(nomeSit(CRM[i]))+'"><em>'+n+'</em><i style="height:'+Math.round(n/mx*100)+'%;'+(CRM[i]==='Cliente'?'background:linear-gradient(180deg,#FF7A45,#FD571F);box-shadow:0 0 18px rgba(253,87,31,.6)':'')+'"></i><span>'+nomes[i]+'</span></div>'}).join('')+'</div>'}
-function vHoje(){var t=hoje(),hr=new Date().getHours(),L=listas(),env=enviadasHoje(),lim=Number(db.cfg.limite)||15;
+function vHoje(){var t=hoje(),hr=new Date().getHours(),L=listas(),env=enviadasHoje(),lim=limAtual();
  var crmHoje=db.contatos.filter(function(c){return ativoCRM(c)&&c.proxData&&c.proxData<=t});
  var fut=db.contatos.filter(function(c){return c.situacao==='Futuro'&&c.proxData&&c.proxData<=t});
  var prox=db.contatos.filter(function(c){return(ativoCRM(c)||c.situacao==='Futuro')&&c.proxData&&c.proxData>t}).sort(function(a,b){return a.proxData<b.proxData?-1:1});
@@ -470,14 +487,14 @@ function vHoje(){var t=hoje(),hr=new Date().getHours(),L=listas(),env=enviadasHo
  h+='</div></div>';return h}
 
 /* ----- A CHAMAR ----- */
-function cartaoEnvio(c,ret){var txt=textoEnvio(c),lim=enviadasHoje()>=(Number(db.cfg.limite)||15),aberto=st.em===c.id;
- var h='<div class="card send"><div class="sendh" onclick="st.em='+(aberto?'null':'\''+c.id+'\'')+';render()">'+av(c)+'<div class="pi" style="flex:1;min-width:0"><b>'+esc(c.nome||'(sem nome)')+'</b><span class="muted">'+esc(c.area)+(c.cidade?' · '+esc(c.cidade):'')+(c.whatsapp?' · '+esc(c.whatsapp):'')+'</span></div><span class="chip">'+esc(nomeEnvio(c))+(c.tent?' de '+(maxTent()-1):'')+'</span>'+selo(c)+'<span class="chev" style="transform:rotate('+(aberto?90:0)+'deg)">'+ic('arrow')+'</span></div>';
+function cartaoEnvio(c,ret){var txt=textoEnvio(c),lim=enviadasHoje()>=limAtual(),aberto=st.em===c.id;
+ var h='<div class="card send"><div class="sendh" onclick="st.em='+(aberto?'null':'\''+c.id+'\'')+';render()">'+av(c)+'<div class="pi" style="flex:1;min-width:0"><b>'+esc(c.nome||'(sem nome)')+'</b><span class="muted">'+esc(c.area)+(c.cidade?' · '+esc(c.cidade):'')+(c.whatsapp?' · '+esc(c.whatsapp):'')+(st.num==='Todos'?' · '+esc(numDe(c)):'')+'</span></div><span class="chip">'+esc(nomeEnvio(c))+(c.tent?' de '+(maxTent()-1):'')+'</span>'+selo(c)+'<span class="chev" style="transform:rotate('+(aberto?90:0)+'deg)">'+ic('arrow')+'</span></div>';
  if(aberto){
   if(!txt.length)h+='<div class="mini muted">Sem mensagem preparada para esta etapa. Peça ao Claude na preparação da noite, ou escreva na ficha.</div>';
   else h+='<div class="chat">'+txt.map(function(m,i){var id='t'+c.id+i;return '<div class="bw"><textarea class="bub" id="'+id+'" rows="1" oninput="auto()">'+esc(m)+'</textarea><div class="bact"><button class="btn ghost sm" onclick="copiarEl(\''+id+'\',this)">'+ic('copy')+'Copiar</button><button class="btn ghost sm" onclick="abrirWa(\''+c.id+'\',\''+id+'\')">'+ic('chat')+'Abrir no WhatsApp</button></div></div>'}).join('')+'</div>';
   h+='<div class="acts" style="margin-top:12px"><button class="btn" '+(lim?'title="Limite do dia atingido"':'')+' onclick="enviada(\''+c.id+'\')">'+ic('check')+'Marcar como enviada</button>'+(c.tent?'<button class="btn sec" onclick="respondeu(\''+c.id+'\')">'+ic('chat')+'Respondeu</button>':'')+'<button class="btn ghost sm" onclick="go(\'ficha\',\''+c.id+'\')">Abrir ficha</button><button class="btn ghost sm" onclick="arquivar(\''+c.id+'\')">Tirar da lista</button>'+(lim?'<span class="chk">Limite de '+esc(db.cfg.limite)+' mensagens de hoje atingido.</span>':'')+'</div>'}
  return h+'</div>'}
-function vChamar(){var L=listas(),env=enviadasHoje(),lim=Number(db.cfg.limite)||15;
+function vChamar(){var L=listas(),env=enviadasHoje(),lim=limAtual();
  var h='<div class="phead"><div class="grow"><h2>A <span class="dim">chamar</span></h2><div class="lead" style="margin-bottom:0">Mensagens preparadas à noite, prontas para enviar. Quem não responder depois de '+maxTent()+' mensagens sai da lista sozinho.</div></div><div class="acts"><button class="btn sec" onclick="st.imp=!st.imp;render()">Colar contatos</button><button class="btn" onclick="criar()">'+ic('plus')+'Novo contato</button></div></div>';
  if(st.impMsg)h+='<div class="muted" style="margin:10px 0">'+esc(st.impMsg)+'</div>';
  if(st.imp)h+='<div class="card" style="margin-top:14px"><h3>Colar contatos</h3><div class="muted" style="margin-bottom:8px">Cole as linhas que o Claude entregar (no formato da planilha, com as mensagens no fim) ou o conteúdo de um backup. Se o contato já existir, só as mensagens são atualizadas.</div><textarea id="imptxt" rows="5" placeholder="Nome	Área de atuação	Cidade	..."></textarea><div class="acts" style="margin-top:10px"><button class="btn" onclick="importarTxt(val(\'imptxt\'))">Importar</button><label class="btn sec" style="margin:0">Abrir arquivo<input type="file" accept=".json,.txt,.tsv,.csv" style="display:none" onchange="importarArq(this)"></label></div></div>';
@@ -493,7 +510,8 @@ function vCRM(){var f=st.f;
  var h='<div class="phead"><div class="grow"><h2>CRM <span class="dim">principal</span></h2><div class="lead" style="margin-bottom:0">Quem respondeu, está em dúvida ou ficou para o futuro. Arraste o cartão para mudar a situação.</div></div><div class="acts"><button class="btn sec" onclick="st.arq=!st.arq;render()">'+ic('box')+(st.arq?'Esconder arquivados':'Ver arquivados')+'</button></div></div>';
  h+='<div class="toolbar" style="margin-top:18px"><div class="tog"><button class="'+(st.modo==='funil'?'on':'')+'" onclick="st.modo=\'funil\';render()">'+ic('board')+'Funil</button><button class="'+(st.modo==='lista'?'on':'')+'" onclick="st.modo=\'lista\';render()">'+ic('list')+'Lista</button></div><input value="'+esc(f.q)+'" oninput="setF(\'q\',this.value)" placeholder="Buscar por nome, cidade ou Instagram"><select onchange="setF(\'area\',this.value)"><option value="">Todas as áreas</option>'+opts(uniq('area'),f.area)+'</select><select onchange="setF(\'cidade\',this.value)"><option value="">Todas as cidades</option>'+opts(uniq('cidade'),f.cidade)+'</select></div>';
  return h+'<div id="lista"></div>'}
-function renderLista(){var el=document.getElementById('lista');if(!el)return;
+function renderLista(){comFiltro(renderLista2)}
+function renderLista2(){var el=document.getElementById('lista');if(!el)return;
  var cols=CRM.concat(st.arq?['Arquivado']:[]);var l=filtrar(db.contatos.filter(function(c){return cols.indexOf(c.situacao)>=0}));
  if(st.modo==='funil'){el.innerHTML='<div class="kan">'+cols.map(function(s){var g=l.filter(function(c){return c.situacao===s});
    return '<div class="col" style="--cc:'+COR[s]+'" ondragover="event.preventDefault();this.classList.add(\'over\')" ondragleave="this.classList.remove(\'over\')" ondrop="event.preventDefault();soltar(\''+s+'\')"><h4>'+esc(nomeSit(s))+'<span>'+g.length+'</span></h4>'+g.map(function(c){return '<div class="kc" draggable="true" ondragstart="st.drag=\''+c.id+'\'" onclick="go(\'ficha\',\''+c.id+'\')"><div class="top">'+av(c)+'<div style="flex:1;min-width:0"><b>'+esc(c.nome||'(sem nome)')+'</b><div class="muted">'+esc(c.area)+(c.cidade?' · '+esc(c.cidade):'')+'</div></div>'+selo(c)+'</div>'+(c.proxData||c.proxAcao?'<div class="ft"><span>'+esc(c.proxAcao||'')+'</span>'+(c.proxData?'<span>'+ic('clock')+' '+brc(c.proxData)+'</span>':'')+'</div>':'')+(s==='Arquivado'?'<div class="ft"><button class="btn ghost sm" onclick="event.stopPropagation();reativar(\''+c.id+'\')">Voltar para a fila</button></div>':'')+'</div>'}).join('')+'</div>'}).join('')+'</div>';return}
@@ -532,6 +550,7 @@ function vFicha(){var c=cur();if(!c)return vChamar();
  h+='<div class="phead">'+av(c,1)+'<div class="grow"><h2 style="text-transform:none">'+esc(c.nome||'Novo contato')+'</h2><div class="muted" style="font-size:14px">'+esc([c.area,c.cidade].filter(Boolean).join(' · ')||'Preencha os dados para começar')+'</div><div class="chips">'+tag(c.situacao)+'<span class="chip" style="border-color:'+nv[1]+';color:'+nv[1]+'">'+ic('star')+p+' pontos</span><span class="chip">'+c.tent+' mensagem(ns) enviada(s)</span>'+(c.servico?'<span class="chip">'+esc(c.servico)+'</span>':'')+'</div></div><div class="acts">'+(ig?'<a class="btn sec sm" target="_blank" rel="noopener" href="https://www.instagram.com/'+esc(encodeURIComponent(ig))+'/">'+ic('insta')+'Instagram</a>':'')+(dig(c.whatsapp)?'<a class="btn sec sm" target="_blank" rel="noopener" href="'+waLink(c)+'">'+ic('chat')+'WhatsApp</a><a class="btn sm" href="tel:+55'+esc(dig(c.whatsapp))+'">'+ic('phone')+'Ligar</a>':'')+'</div></div>';
  h+=c.proxData||c.proxAcao?'<div class="nextbar">'+ic('clock')+'<span>Próximo passo: <b>'+esc(c.proxAcao||'retornar')+'</b>'+(c.proxData?' em '+br(c.proxData):'')+'</span></div>':'<div style="height:18px"></div>';
  h+='<div class="card">'+seg('Canal de contato','canal',{canal:canalDe(c)},['WhatsApp','E-mail','Instagram'])+(canalDe(c)==='E-mail'?'<label>E-mail para a proposta<input type="email" value="'+esc(c.email||'')+'" onchange="cur().email=this.value.trim();save()" placeholder="nome@empresa.com.br"></label>':'')+'<div class="muted" style="font-size:12.5px">E-mail e Instagram tiram o contato da fila de A chamar e levam para Outros canais.</div></div>';
+ h+='<div class="card">'+seg('Número de WhatsApp','numero',{numero:numDe(c)},NUMK)+'<div class="muted" style="font-size:12.5px">'+esc(NUMNOME[numDe(c)])+((db.cfg.numTel||{})[numDe(c)]?' · '+esc(db.cfg.numTel[numDe(c)]):' · número a definir nos Ajustes')+(c.numero?'':' (sugerido pelo nicho)')+'. Quem começou por um número segue nele até o fim.</div></div>';
  h+='<div class="cols"><div>';
  h+='<div class="card"><div class="sh"><span class="n">'+ic('edit')+'</span><div class="t">Registrar conversa<small>O que foi conversado e a data. A situação leva o contato para o CRM.</small></div></div>';
  h+='<div class="row"><label style="flex:0 0 170px;min-width:150px">Data<input type="date" id="rd" value="'+hoje()+'"></label><label>O que foi abordado<textarea id="rt" rows="3" placeholder="Ex.: respondeu que tem interesse, pediu para falar depois das 14h"></textarea></label></div>';
@@ -575,6 +594,7 @@ function vConfig(){
  h+='<div class="card"><h3>Meta do dia</h3><div class="row"><label>Meta de mensagens<input type="number" min="0" value="'+esc(db.cfg.metaMsg)+'" onchange="setCfg(\'metaMsg\',this.value)"></label><label>Meta de ligações<input type="number" min="0" value="'+esc(db.cfg.metaLig)+'" onchange="setCfg(\'metaLig\',this.value)"></label></div><div class="muted">Coloque 0 no que não for fazer no dia. O contador continua contando, só sem meta.</div></div>';
  h+='<div class="card"><h3>Ritmo de envios</h3><div class="row"><label>Limite de segurança de mensagens por dia<input type="number" min="1" value="'+esc(db.cfg.limite)+'" onchange="setCfg(\'limite\',this.value)"></label><label>Retornos para quem não responde<input type="number" min="0" max="2" value="'+esc(db.cfg.extras)+'" onchange="setCfg(\'extras\',this.value)"></label><label>Dias entre uma mensagem e outra<input type="number" min="1" value="'+esc(db.cfg.intervalo)+'" onchange="setCfg(\'intervalo\',this.value)"></label></div><div class="muted">Depois da última mensagem sem resposta, o contato espera esse mesmo intervalo e sai da lista. Ele fica guardado em "Ver arquivados", no CRM.</div></div>';
  h+='<div class="card"><h3>Meta</h3><div class="row"><label>Meta de clientes<input type="number" value="'+esc(db.cfg.meta)+'" onchange="setCfg(\'meta\',this.value)"></label><label>Clientes fechados antes do app<input type="number" value="'+esc(db.cfg.fechados)+'" onchange="setCfg(\'fechados\',this.value)"></label></div></div>';
+ h+='<div class="card"><h3>Números de WhatsApp</h3><div class="muted" style="margin-bottom:10px">Cada número tem o seu nicho e o seu limite de mensagens por dia. Chips novos começam com 10 e sobem aos poucos.</div>'+NUMK.map(function(k){var t=(db.cfg.numTel||{})[k]||'',l=(db.cfg.numLim||{})[k]||'';return '<div class="row"><label>'+esc(k)+' · '+esc(NUMNOME[k])+'<input value="'+esc(t)+'" placeholder="(54) 9 0000-0000" onchange="db.cfg.numTel[\''+k+'\']=this.value.trim();save()"></label><label>Limite por dia<input type="number" min="1" value="'+esc(l)+'" onchange="db.cfg.numLim[\''+k+'\']=Number(this.value)||0;save()"></label></div>'}).join('')+'</div>';
  return h}
 render();
 </script>
