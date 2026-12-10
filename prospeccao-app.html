@@ -273,7 +273,7 @@ var KEY='prospeccao_mp_v3',mem=null,persist=true;
 var fsOK=typeof window.showSaveFilePicker==='function',fh=null,pend=null,lastSeen=0,wt=null,fsMsg='';
 function norm(){db.contatos=db.contatos||[];db.cfg=db.cfg||{};var c=db.cfg;
  if(c.meta===undefined)c.meta=5;if(c.fechados===undefined)c.fechados=1;if(c.limite===undefined)c.limite=15;if(c.extras===undefined)c.extras=2;if(c.intervalo===undefined)c.intervalo=3;if(c.metaMsg===undefined)c.metaMsg=0;if(c.metaLig===undefined)c.metaLig=15;
- if(!c.numTel)c.numTel={'Miguel':'(54) 9 9150-9549','Larissa':'(54) 9 9954-8197','Chip 1':'','Chip 2':''};if(!c.numLim)c.numLim={'Miguel':15,'Larissa':15,'Chip 1':10,'Chip 2':10};
+ if(!c.numTel)c.numTel={'Miguel':'(54) 9 9150-9549','Larissa':'(54) 9 9954-8197','Chip 1':'(54) 9 9145-3214','Chip 2':'(54) 9 9145-3974'};if(!c.numTel['Chip 1']||c.numTel['Chip 1']==='(54) 9 9914-5321')c.numTel['Chip 1']='(54) 9 9145-3214';if(!c.numTel['Chip 2'])c.numTel['Chip 2']='(54) 9 9145-3974';if(!c.numLim)c.numLim={'Miguel':15,'Larissa':15,'Chip 1':10,'Chip 2':10};
  if(!c.numMig){db.contatos.forEach(function(k){if(!k.numero)k.numero=/marize/i.test(k.nome||'')?'Larissa':'Miguel'});c.numMig=true}
  db.contatos.forEach(function(k){if(!Array.isArray(k.fu))k.fu=[];if(!Array.isArray(k.sinais))k.sinais=[];if(k.tent==null)k.tent=0;if(SIT.indexOf(k.situacao)<0)k.situacao=k.situacao==='Sem resposta'?'Aguardando resposta':'A contatar'})}
 function load(){try{var v=localStorage.getItem(KEY);if(v)return JSON.parse(v)}catch(e){persist=false}return mem}
